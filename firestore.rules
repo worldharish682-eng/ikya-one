@@ -1,0 +1,269 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.subscriptionTier in ['FREE', 'PLUS', 'PRO', 'FAMILY'] &&
+             data.preferredFreeTimeStartHour is int && data.preferredFreeTimeStartHour >= 0 && data.preferredFreeTimeStartHour <= 23 &&
+             data.preferredFreeTimeEndHour is int && data.preferredFreeTimeEndHour >= 0 && data.preferredFreeTimeEndHour <= 23 &&
+             data.notificationsEnabled is bool &&
+             data.themeMode in ['SYSTEM', 'LIGHT', 'DARK'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSavedItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.description is string && data.description.size() <= 2000 &&
+             data.contentType in ['LINK', 'IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO', 'NOTE', 'LOCATION'] &&
+             (!('originalUrl' in data) || (data.originalUrl is string && data.originalUrl.size() <= 2000)) &&
+             data.sourcePlatform is string && data.sourcePlatform.size() >= 1 && data.sourcePlatform.size() <= 60 &&
+             (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 2000)) &&
+             (!('localFilePath' in data) || (data.localFilePath is string && data.localFilePath.size() <= 500)) &&
+             (!('extractedText' in data) || (data.extractedText is string && data.extractedText.size() <= 5000)) &&
+             data.collectionIds is list && data.collectionIds.size() <= 20 &&
+             (data.collectionIds.size() == 0 || data.collectionIds[0] is string) &&
+             data.tags is list && data.tags.size() <= 20 &&
+             (data.tags.size() == 0 || data.tags[0] is string) &&
+             data.favorite is bool &&
+             data.openCount is int && data.openCount >= 0 &&
+             (!('lastOpenedAt' in data) || (data.lastOpenedAt is timestamp && data.lastOpenedAt <= request.time)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMemoryCollection(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.iconName is string && data.iconName.size() >= 1 && data.iconName.size() <= 40 &&
+             data.colorHex is string && data.colorHex.size() >= 4 && data.colorHex.size() <= 16 &&
+             data.systemDefault is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMemoryReminder(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.savedItemId is string && isValidId(data.savedItemId) &&
+             data.savedItemTitle is string && data.savedItemTitle.size() >= 1 && data.savedItemTitle.size() <= 200 &&
+             data.whyText is string && data.whyText.size() <= 500 &&
+             data.triggerAtMillis is int && data.triggerAtMillis > 0 &&
+             data.timezoneId is string && data.timezoneId.size() >= 1 && data.timezoneId.size() <= 64 &&
+             data.repeatRule in ['NONE', 'DAILY', 'WEEKLY', 'MONTHLY', 'FREE_TIME'] &&
+             data.status in ['ACTIVE', 'COMPLETED', 'SNOOZED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSecureVaultItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.itemKind in ['LOGIN', 'WIFI', 'PERSONAL_INFO'] &&
+             data.label is string && data.label.size() >= 1 && data.label.size() <= 120 &&
+             data.encryptedPayload is string && data.encryptedPayload.size() >= 1 && data.encryptedPayload.size() <= 8000 &&
+             data.encryptionMetadata is string && data.encryptionMetadata.size() >= 1 && data.encryptionMetadata.size() <= 200 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- USER PROFILE & PREFERENCES ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) && isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'email', 'subscriptionTier',
+                         'preferredFreeTimeStartHour', 'preferredFreeTimeEndHour',
+                         'notificationsEnabled', 'themeMode', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'photoUrl', 'subscriptionTier',
+                         'preferredFreeTimeStartHour', 'preferredFreeTimeEndHour',
+                         'notificationsEnabled', 'themeMode', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) && isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'photoUrl', 'subscriptionTier',
+                         'preferredFreeTimeStartHour', 'preferredFreeTimeEndHour',
+                         'notificationsEnabled', 'themeMode', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- SAVED ITEMS ---
+      match /saved_items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(itemId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'description', 'contentType',
+                           'sourcePlatform', 'collectionIds', 'tags',
+                           'favorite', 'openCount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'description', 'contentType',
+                           'originalUrl', 'sourcePlatform', 'thumbnailUrl',
+                           'localFilePath', 'extractedText', 'collectionIds',
+                           'tags', 'favorite', 'openCount', 'lastOpenedAt',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSavedItem(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(itemId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidSavedItem(incoming(), userId) &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'description', 'contentType', 'originalUrl',
+                             'sourcePlatform', 'thumbnailUrl', 'localFilePath',
+                             'extractedText', 'collectionIds', 'tags', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'favorite', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'collectionIds', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'openCount', 'lastOpenedAt', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // --- COLLECTIONS ---
+      match /collections/{collectionId} {
+        allow get: if isOwner(userId) && isValidId(collectionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(collectionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'iconName', 'colorHex',
+                           'systemDefault', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'iconName', 'colorHex',
+                           'systemDefault', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMemoryCollection(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(collectionId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidMemoryCollection(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'iconName', 'colorHex', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(collectionId);
+      }
+
+      // --- REMINDERS ---
+      match /reminders/{reminderId} {
+        allow get: if isOwner(userId) && isValidId(reminderId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(reminderId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'savedItemId', 'savedItemTitle', 'whyText',
+                           'triggerAtMillis', 'timezoneId', 'repeatRule',
+                           'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'savedItemId', 'savedItemTitle', 'whyText',
+                           'triggerAtMillis', 'timezoneId', 'repeatRule',
+                           'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMemoryReminder(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(reminderId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidMemoryReminder(incoming(), userId) &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'savedItemTitle', 'whyText', 'triggerAtMillis',
+                             'timezoneId', 'repeatRule', 'status', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'triggerAtMillis', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(reminderId);
+      }
+
+      // --- ENCRYPTED PASSWORD VAULT ---
+      match /vault_items/{vaultItemId} {
+        allow get: if isOwner(userId) && isValidId(vaultItemId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(vaultItemId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'itemKind', 'label',
+                           'encryptedPayload', 'encryptionMetadata',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'itemKind', 'label',
+                           'encryptedPayload', 'encryptionMetadata',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSecureVaultItem(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(vaultItemId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidSecureVaultItem(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'itemKind', 'label', 'encryptedPayload',
+                           'encryptionMetadata', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(vaultItemId);
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">IKYA ONE</string>
+    <string name="app_tagline">Save Anything. Remember Why. Find It Anytime.</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_saves">My Saves</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_reminders">Reminders</string>
+    <string name="nav_profile">Profile</string>
+    <string name="save_anything">Save Anything</string>
+    <string name="voice_save">Voice Save</string>
+    <string name="why_hint">Why did you save this? (optional)</string>
+    <string name="search_hint">Search anything you remember…</string>
+    <string name="forgotten_treasures_title">Forgotten Treasures</string>
+    <string name="password_vault_title">Password Vault</string>
+    <string name="reminder_channel_name">Memory Reminders</string>
+    <string name="reminder_channel_desc">Scheduled reminders for your saved items and memories</string>
+</resources>

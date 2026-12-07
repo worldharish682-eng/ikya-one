@@ -1,0 +1,185 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile, subscription tier, and memory assistant preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "subscriptionTier": {
+          "type": "string",
+          "enum": ["FREE", "PLUS", "PRO", "FAMILY"]
+        },
+        "preferredFreeTimeStartHour": { "type": "integer" },
+        "preferredFreeTimeEndHour": { "type": "integer" },
+        "notificationsEnabled": { "type": "boolean" },
+        "themeMode": {
+          "type": "string",
+          "enum": ["SYSTEM", "LIGHT", "DARK"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "email",
+        "subscriptionTier",
+        "preferredFreeTimeStartHour",
+        "preferredFreeTimeEndHour",
+        "notificationsEnabled",
+        "themeMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedItem": {
+      "title": "SavedItem",
+      "description": "Universal saved digital memory item with optional Remember Why description",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "contentType": {
+          "type": "string",
+          "enum": ["LINK", "IMAGE", "VIDEO", "DOCUMENT", "AUDIO", "NOTE", "LOCATION"]
+        },
+        "originalUrl": { "type": "string" },
+        "sourcePlatform": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "localFilePath": { "type": "string" },
+        "extractedText": { "type": "string" },
+        "collectionIds": { "type": "array" },
+        "tags": { "type": "array" },
+        "favorite": { "type": "boolean" },
+        "openCount": { "type": "integer" },
+        "lastOpenedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "description",
+        "contentType",
+        "sourcePlatform",
+        "collectionIds",
+        "tags",
+        "favorite",
+        "openCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemoryCollection": {
+      "title": "MemoryCollection",
+      "description": "User collection or suggested category for organizing saved items",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "iconName": { "type": "string" },
+        "colorHex": { "type": "string" },
+        "systemDefault": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "name",
+        "iconName",
+        "colorHex",
+        "systemDefault",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemoryReminder": {
+      "title": "MemoryReminder",
+      "description": "Scheduled reminder attached to a saved item",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "savedItemId": { "type": "string" },
+        "savedItemTitle": { "type": "string" },
+        "whyText": { "type": "string" },
+        "triggerAtMillis": { "type": "integer" },
+        "timezoneId": { "type": "string" },
+        "repeatRule": {
+          "type": "string",
+          "enum": ["NONE", "DAILY", "WEEKLY", "MONTHLY", "FREE_TIME"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "COMPLETED", "SNOOZED"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "savedItemId",
+        "savedItemTitle",
+        "whyText",
+        "triggerAtMillis",
+        "timezoneId",
+        "repeatRule",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SecureVaultItem": {
+      "title": "SecureVaultItem",
+      "description": "Client-side AES-GCM encrypted password or secure personal credential",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "itemKind": {
+          "type": "string",
+          "enum": ["LOGIN", "WIFI", "PERSONAL_INFO"]
+        },
+        "label": { "type": "string" },
+        "encryptedPayload": { "type": "string" },
+        "encryptionMetadata": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "itemKind",
+        "label",
+        "encryptedPayload",
+        "encryptionMetadata",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and preferences document"
+    },
+    "/users/{userId}/saved_items/{itemId}": {
+      "schema": { "$ref": "#/entities/SavedItem" },
+      "description": "Saved universal content items belonging to the user"
+    },
+    "/users/{userId}/collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/MemoryCollection" },
+      "description": "User collections for organizing saved items"
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/MemoryReminder" },
+      "description": "Reminders associated with user saved items"
+    },
+    "/users/{userId}/vault_items/{vaultItemId}": {
+      "schema": { "$ref": "#/entities/SecureVaultItem" },
+      "description": "Client-side encrypted password vault entries"
+    }
+  }
+}

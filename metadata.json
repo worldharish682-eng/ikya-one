@@ -1,0 +1,6 @@
+{
+  "name": "IKYA ONE",
+  "description": "Save Anything. Remember Why. Find It Anytime. A personal digital memory, universal content saver, smart search engine, and reminder companion.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
